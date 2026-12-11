@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Multiply Voice</title>
+<meta name="description" content="Multiplication practice you can play by voice.">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Multiply Voice">
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #fffdf8;
+    --ink: #1c1917;
+    --muted: #7a736a;
+    --line: #e2dccf;
+    --accent: #3f3d9e;
+    --accent-soft: #e6e5f6;
+    --accent-ink: #ffffff;
+    --good: #2f7d4f;
+    --good-bg: #e3f1e6;
+    --bad: #b8431a;
+    --bad-bg: #fbe6dc;
+    --shadow: 0 1px 2px rgba(40, 30, 10, .06), 0 8px 24px rgba(40, 30, 10, .06);
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151412;
+      --card: #201e1b;
+      --ink: #f3efe7;
+      --muted: #a09889;
+      --line: #35312b;
+      --accent: #aab0ff;
+      --accent-soft: #2a2a48;
+      --accent-ink: #14143a;
+      --good: #86cfae;
+      --good-bg: #1c3228;
+      --bad: #f29a73;
+      --bad-bg: #3a2218;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .app {
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-width: 520px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+             max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+
+  /* ---------- Top bar ---------- */
+  .top { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px 12px; }
+  .score { position: relative; display: flex; align-items: baseline; gap: 8px; }
+  .score-num {
+    font-size: 40px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+    transition: color .2s;
+  }
+  .score-num.neg { color: var(--bad); }
+  .score-of { color: var(--muted); font-weight: 600; font-size: 16px; }
+  .delta { position: absolute; left: 0; top: -6px; font-weight: 800; font-size: 18px; opacity: 0; pointer-events: none; }
+  .delta.show { animation: floatUp .9s ease-out; }
+  .delta.up { color: var(--good); }
+  .delta.down { color: var(--bad); }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(56px, 14px); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translate(56px, -14px); }
+  }
+  .top-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 44px; height: 44px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--card);
+    display: grid; place-items: center; color: var(--muted);
+    transition: transform .1s, color .15s;
+  }
+  .icon-btn:hover { color: var(--ink); }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn[aria-pressed="true"] { color: var(--accent); }
+  .icon-btn .off-slash { display: none; }
+  .icon-btn[aria-pressed="false"] .off-slash { display: inline; }
+  .icon-btn[aria-pressed="false"] .waves { display: none; }
+  .track { grid-column: 1 / -1; height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .fill { height: 100%; width: 0%; border-radius: 99px; background: var(--accent); transition: width .45s cubic-bezier(.2, .9, .3, 1.2); }
+  .rules { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+  /* ---------- Play area ---------- */
+  .play { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px 0; }
+  .problem {
+    display: flex; align-items: baseline; justify-content: center; gap: .28em;
+    font-size: clamp(56px, 19vw, 104px); font-weight: 800; line-height: 1;
+    letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+  }
+  .problem .x { color: var(--accent); font-weight: 700; font-size: .7em; transform: translateY(-.06em); }
+  .problem.enter { animation: pop .28s cubic-bezier(.2, .9, .3, 1.3); }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+
+  .answer-form { display: flex; gap: 10px; width: 100%; max-width: 380px; }
+  .answer {
+    flex: 1; min-width: 0; height: 60px; border-radius: 18px;
+    border: 2px solid var(--line); background: var(--card);
+    text-align: center; font-size: 30px; font-weight: 700;
+    font-variant-numeric: tabular-nums; letter-spacing: .01em;
+    outline: none; box-shadow: var(--shadow);
+    transition: border-color .15s, background .2s;
+    caret-color: var(--accent);
+  }
+  .answer::placeholder { color: var(--line); }
+  .answer:focus { border-color: var(--accent); }
+  .answer.good { border-color: var(--good); background: var(--good-bg); }
+  .answer.bad { border-color: var(--bad); background: var(--bad-bg); animation: shake .38s; }
+  @keyframes shake {
+    20% { transform: translateX(-8px); } 40% { transform: translateX(7px); }
+    60% { transform: translateX(-5px); } 80% { transform: translateX(3px); }
+  }
+  .btn {
+    height: 60px; padding: 0 22px; border: 0; border-radius: 18px;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 800; font-size: 18px; box-shadow: var(--shadow);
+    transition: transform .1s, filter .15s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(.97); }
+  .btn.ghost { background: transparent; color: var(--muted); box-shadow: none; border: 1px solid var(--line); }
+  .btn.small { height: 48px; border-radius: 14px; font-size: 16px; padding: 0 18px; }
+
+  .feedback { min-height: 26px; margin: 0; font-weight: 700; font-size: 17px; text-align: center; }
+  .feedback.good { color: var(--good); }
+  .feedback.bad { color: var(--bad); }
+  .feedback.hint { color: var(--muted); font-weight: 600; }
+
+  /* ---------- Voice panel ---------- */
+  .voice {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 22px;
+    padding: 12px 16px 12px 12px; box-shadow: var(--shadow);
+  }
+  .mic {
+    position: relative; flex: 0 0 auto; width: 64px; height: 64px; border-radius: 50%;
+    border: 2px solid var(--line); background: var(--bg); color: var(--muted);
+    display: grid; place-items: center; transition: transform .1s, background .2s, color .2s, border-color .2s;
+  }
+  .mic:active { transform: scale(.95); }
+  .mic:disabled { opacity: .5; cursor: not-allowed; }
+  .mic .slash { display: none; }
+  .voice[data-state="listening"] .mic { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .voice[data-state="listening"] .mic::after {
+    content: ""; position: absolute; inset: -2px; border-radius: 50%;
+    border: 2px solid var(--accent); animation: ring 1.6s ease-out infinite;
+  }
+  @keyframes ring { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
+  .voice[data-state="speaking"] .mic, .voice[data-state="starting"] .mic { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .voice[data-state="blocked"] .mic, .voice[data-state="service"] .mic, .voice[data-state="unsupported"] .mic,
+  .voice[data-state="offline"] .mic, .voice[data-state="nomic"] .mic { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); }
+  .voice[data-state="blocked"] .slash, .voice[data-state="service"] .slash, .voice[data-state="unsupported"] .slash,
+  .voice[data-state="offline"] .slash, .voice[data-state="nomic"] .slash, .voice[data-state="off"] .slash { display: inline; }
+  .voice-text { min-width: 0; flex: 1; }
+  .voice-status { margin: 0; font-weight: 700; font-size: 15px; line-height: 1.3; }
+  .voice-heard { margin: 2px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; min-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .voice-heard.interim { opacity: .6; font-style: italic; }
+  .link-btn { align-self: center; margin-top: 10px; background: none; border: 0; color: var(--muted); font-weight: 700; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 6px 10px; }
+  .link-btn:hover { color: var(--ink); }
+
+  /* ---------- Win screen ---------- */
+  .win { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; animation: pop .35s cubic-bezier(.2, .9, .3, 1.2); }
+  .badge { width: 88px; height: 88px; border-radius: 28px; background: var(--good-bg); color: var(--good); display: grid; place-items: center; }
+  .win h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  .win p { margin: -12px 0 0; color: var(--muted); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 380px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 8px; }
+  .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .win .btn { width: 100%; max-width: 380px; }
+
+  /* ---------- Dialogs ---------- */
+  dialog {
+    border: 0; padding: 0; color: var(--ink); background: var(--card);
+    border-radius: 24px; width: min(440px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px); overflow-y: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+  }
+  dialog::backdrop { background: rgba(20, 16, 10, .45); backdrop-filter: blur(3px); }
+  dialog[open] { animation: pop .22s ease-out; }
+  .sheet { padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+  .sheet h2 { margin: 0; font-size: 22px; }
+  .group { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .group-title { margin: 0 0 8px 4px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row label { font-weight: 600; }
+  .row small { display: block; color: var(--muted); font-weight: 500; font-size: 13px; }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-size: 20px; font-weight: 700; line-height: 1; color: var(--muted); }
+  .stepper button:active { transform: scale(.94); }
+  .stepper input {
+    width: 68px; height: 38px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); text-align: center; font-weight: 700; font-size: 17px;
+    font-variant-numeric: tabular-nums; outline: none; -moz-appearance: textfield;
+  }
+  .stepper input:focus { border-color: var(--accent); }
+  .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .switch { position: relative; flex: 0 0 auto; width: 52px; height: 32px; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--line); transition: background .2s; pointer-events: none; }
+  .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .error { margin: 0; color: var(--bad); font-weight: 700; font-size: 14px; min-height: 18px; }
+  .sheet-actions { display: flex; gap: 10px; }
+  .sheet-actions .btn { flex: 1; }
+  .sheet-actions .btn.ghost { flex: 0 0 auto; }
+  .offline { margin: 0; text-align: center; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .offline.ready::before { content: "● "; color: var(--good); }
+
+  .say-list { margin: 0; padding: 0; list-style: none; }
+  .say-list li { display: flex; justify-content: space-between; gap: 14px; padding: 9px 16px; align-items: baseline; }
+  .say-list li + li { border-top: 1px solid var(--line); }
+  .say-list q { font-weight: 700; quotes: "\201C" "\201D"; }
+  .say-list span { color: var(--muted); font-size: 13px; font-weight: 600; text-align: right; }
+  .note { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; line-height: 1.45; }
+
+  @media (max-width: 430px) {
+    .sheet { padding: 18px; }
+    .row { padding-left: 14px; }
+    .row label { font-size: 15px; }
+    .stepper { gap: 4px; }
+    .stepper button { width: 34px; }
+    .stepper input { width: 54px; }
+    .sheet-actions .btn { padding: 0 12px; font-size: 15px; white-space: nowrap; }
+    .play { gap: 16px; padding: 14px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="score" aria-label="Score">
+      <span class="score-num" id="score">0</span>
+      <span class="score-of">/ <span id="target">10</span> points</span>
+      <span class="delta" id="delta" aria-hidden="true"></span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="speakBtn" type="button" aria-pressed="true" aria-label="Read problems aloud">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" fill-opacity=".15"/><g class="waves"><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></g><g class="off-slash"><line x1="16" y1="9.5" x2="21" y2="14.5"/><line x1="21" y1="9.5" x2="16" y2="14.5"/></g></svg>
+      </button>
+      <button class="icon-btn" id="openSettings" type="button" aria-label="Settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="var(--card)"/><circle cx="15" cy="17" r="2.6" fill="var(--card)"/></svg>
+      </button>
+    </div>
+    <div class="track" role="progressbar" aria-label="Progress to goal" aria-valuemin="0" id="track"><div class="fill" id="fill"></div></div>
+    <p class="rules" id="rules"></p>
+  </header>
+
+  <main class="play" id="play">
+    <div class="problem" id="problem" aria-live="polite">
+      <span id="numA"></span><span class="x" aria-label="times">×</span><span id="numB"></span>
+    </div>
+    <form class="answer-form" id="answerForm" autocomplete="off" novalidate>
+      <input class="answer" id="answer" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10"
+             placeholder="?" aria-label="Your answer" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button class="btn" type="submit">Check</button>
+    </form>
+    <p class="feedback hint" id="feedback" role="status"></p>
+  </main>
+
+  <section class="win" id="win" hidden>
+    <div class="badge" aria-hidden="true">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>
+    </div>
+    <h1>You did it!</h1>
+    <p id="winSub"></p>
+    <div class="stats">
+      <div class="stat"><b id="statSolved">0</b><span>solved</span></div>
+      <div class="stat"><b id="statMisses">0</b><span>misses</span></div>
+      <div class="stat"><b id="statTime">0:00</b><span>time</span></div>
+    </div>
+    <button class="btn" id="playAgain" type="button">Play again</button>
+  </section>
+
+  <section class="voice" id="voice" data-state="off" aria-label="Voice control">
+    <button class="mic" id="micBtn" type="button" aria-pressed="false" aria-label="Turn voice on">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".18"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/><line class="slash" x1="4" y1="4" x2="20" y2="20"/></svg>
+    </button>
+    <div class="voice-text">
+      <p class="voice-status" id="voiceStatus" role="status">Tap the mic to answer by voice</p>
+      <p class="voice-heard" id="voiceHeard"></p>
+    </div>
+  </section>
+  <button class="link-btn" id="openHelp" type="button">What can I say?</button>
+</div>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form class="sheet" id="settingsForm" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div>
+      <p class="group-title">Voice</p>
+      <div class="group">
+        <div class="row">
+          <label for="sListen">Listen for answers<small>uses the microphone</small></label>
+          <span class="switch"><input id="sListen" type="checkbox"><span></span></span>
+        </div>
+        <div class="row">
+          <label for="sSpeak">Read problems aloud</label>
+          <span class="switch"><input id="sSpeak" type="checkbox"><span></span></span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p class="group-title">Numbers</p>
+      <div class="group">
+        <div class="row">
+          <label for="sMin">Smallest number</label>
+          <div class="stepper"><button type="button" data-step="-1" data-for="sMin" aria-label="Decrease">−</button><input id="sMin" type="number" inputmode="numeric" min="0" max="9999"><button type="button" data-step="1" data-for="sMin" aria-label="Increase">+</button></div>
+        </div>
+        <div class="row">
+          <label for="sMax">Largest number</label>
+          <div class="stepper"><button type="button" data-step="-1" data-for="sMax" aria-label="Decrease">−</button><input id="sMax" type="number" inputmode="numeric" min="0" max="9999"><button type="button" data-step="1" data-for="sMax" aria-label="Increase">+</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p class="group-title">Scoring</p>
+      <div class="group">
+        <div class="row">
+          <label for="sCorrect">Correct answer<small>points gained</small></label>
+          <div class="stepper"><button type="button" data-step="-1" data-for="sCorrect" aria-label="Decrease">−</button><input id="sCorrect" type="number" inputmode="numeric" min="1" max="999"><button type="button" data-step="1" data-for="sCorrect" aria-label="Increase">+</button></div>
+        </div>
+        <div class="row">
+          <label for="sWrong">Wrong answer<small>points lost</small></label>
+          <div class="stepper"><button type="button" data-step="-1" data-for="sWrong" aria-label="Decrease">−</button><input id="sWrong" type="number" inputmode="numeric" min="0" max="999"><button type="button" data-step="1" data-for="sWrong" aria-label="Increase">+</button></div>
+        </div>
+        <div class="row">
+          <label for="sTarget">Points to win</label>
+          <div class="stepper"><button type="button" data-step="-1" data-for="sTarget" aria-label="Decrease">−</button><input id="sTarget" type="number" inputmode="numeric" min="1" max="9999"><button type="button" data-step="1" data-for="sTarget" aria-label="Increase">+</button></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="error" id="settingsError" role="alert"></p>
+    <div class="sheet-actions">
+      <button class="btn small ghost" type="button" id="resetDefaults">Defaults</button>
+      <button class="btn small" type="submit" id="saveSettings">Save &amp; start new game</button>
+    </div>
+    <p class="offline" id="offlineNote">Settings are saved on this device.</p>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="helpTitle">What you can say</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <div>
+      <p class="group-title">Answering</p>
+      <div class="group"><ul class="say-list">
+        <li><q>Four thousand forty-two</q><span>just say the number</span></li>
+        <li><q>Four zero four two</q><span>digit by digit works too</span></li>
+        <li><q>Repeat</q><span>hear the problem again</span></li>
+        <li><q>Undo</q><span>remove a miss it misheard</span></li>
+      </ul></div>
+    </div>
+    <div>
+      <p class="group-title">Game</p>
+      <div class="group"><ul class="say-list">
+        <li><q>Score</q><span>hear your points</span></li>
+        <li><q>New game</q><span>start over</span></li>
+        <li><q>Stop listening</q><span>turn the mic off</span></li>
+        <li><q>Sound off</q> <span>or <q>Sound on</q></span></li>
+      </ul></div>
+    </div>
+    <div>
+      <p class="group-title">Settings</p>
+      <div class="group"><ul class="say-list">
+        <li><q>Set range 2 to 12</q><span>both numbers at once</span></li>
+        <li><q>Set largest number to 20</q><span>or smallest</span></li>
+        <li><q>Set points to win to 20</q><span>the goal</span></li>
+        <li><q>Set correct points to 3</q><span>or wrong points</span></li>
+        <li><q>Read settings</q><span>hear them all</span></li>
+        <li><q>Reset settings</q><span>back to defaults</span></li>
+      </ul></div>
+    </div>
+    <p class="note">Changing a setting by voice starts a new game. Say <b>“close”</b> to close this panel.</p>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  const DEFAULTS = { min: 1, max: 100, correct: 2, wrong: 1, target: 10 };
+  const LIMITS = { min: [0, 9999], max: [0, 9999], correct: [1, 999], wrong: [0, 999], target: [1, 9999] };
+  const NAMES = { min: 'Smallest number', max: 'Largest number', correct: 'Points for a correct answer', wrong: 'Points lost for a miss', target: 'Points to win' };
+  const STORE_KEY = 'multiplyVoice.settings.v1';
+  const PREF_KEY = 'multiplyVoice.prefs.v1';
+  const $ = id => document.getElementById(id);
+
+  const el = {
+    score: $('score'), target: $('target'), delta: $('delta'), fill: $('fill'), track: $('track'),
+    rules: $('rules'), play: $('play'), problem: $('problem'), a: $('numA'), b: $('numB'),
+    form: $('answerForm'), answer: $('answer'), feedback: $('feedback'),
+    win: $('win'), winSub: $('winSub'), statSolved: $('statSolved'), statMisses: $('statMisses'),
+    statTime: $('statTime'), playAgain: $('playAgain'),
+    voice: $('voice'), mic: $('micBtn'), voiceStatus: $('voiceStatus'), voiceHeard: $('voiceHeard'),
+    speakBtn: $('speakBtn'), sListen: $('sListen'), sSpeak: $('sSpeak'),
+    settings: $('settings'), help: $('help'), settingsForm: $('settingsForm'), error: $('settingsError'),
+    offline: $('offlineNote')
+  };
+  const fields = { min: $('sMin'), max: $('sMax'), correct: $('sCorrect'), wrong: $('sWrong'), target: $('sTarget') };
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+
+  /* ---------- Storage ---------- */
+  function clean(raw) {
+    const out = { ...DEFAULTS };
+    if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(DEFAULTS)) {
+        const n = Number(raw[k]);
+        if (Number.isInteger(n) && n >= LIMITS[k][0] && n <= LIMITS[k][1]) out[k] = n;
+      }
+    }
+    if (out.min > out.max) { out.min = DEFAULTS.min; out.max = DEFAULTS.max; }
+    return out;
+  }
+  function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+  function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } }
+
+  let settings = clean(load(STORE_KEY));
+  const savedPrefs = load(PREF_KEY) || {};
+  const prefs = { listen: savedPrefs.listen !== false, speak: savedPrefs.speak !== false };
+  const game = { score: 0, a: 0, b: 0, solved: 0, misses: 0, started: 0, locked: false, over: false, timer: 0, seq: 0, lastMiss: null };
+
+  /* ---------- Rendering ---------- */
+  const fmt = n => n.toLocaleString('en-US');
+  const signed = n => (n < 0 ? '−' + Math.abs(n) : '' + n);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const anyDialogOpen = () => el.settings.open || el.help.open;
+
+  function renderScore() {
+    el.score.textContent = signed(game.score);
+    el.score.classList.toggle('neg', game.score < 0);
+    el.target.textContent = settings.target;
+    const pct = Math.max(0, Math.min(100, (game.score / settings.target) * 100));
+    el.fill.style.width = pct + '%';
+    el.track.setAttribute('aria-valuemax', settings.target);
+    el.track.setAttribute('aria-valuenow', Math.max(0, Math.min(settings.target, game.score)));
+  }
+  function renderRules() {
+    el.rules.textContent =
+      `+${settings.correct} for a correct answer · −${settings.wrong} for a miss · numbers ${settings.min}–${settings.max}`;
+  }
+  function showDelta(n) {
+    el.delta.textContent = n >= 0 ? '+' + n : '−' + Math.abs(n);
+    el.delta.className = 'delta ' + (n >= 0 ? 'up' : 'down');
+    void el.delta.offsetWidth;
+    el.delta.classList.add('show');
+  }
+  function setFeedback(text, kind) {
+    el.feedback.textContent = text;
+    el.feedback.className = 'feedback ' + (kind || 'hint');
+  }
+  function focusAnswer() {
+    if (!isTouch && !game.over && !anyDialogOpen()) el.answer.focus({ preventScroll: true });
+  }
+
+  /* =====================================================================
+     Voice: speech out (speechSynthesis) and speech in (SpeechRecognition)
+     ===================================================================== */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+  const voice = {
+    rec: null, want: false, active: false, speaking: false, hold: false,
+    unlocked: false, userStarted: false, problem: null, lastError: null,
+    utter: null, speakTimer: 0, restartTimer: 0
+  };
+
+  const STATUS = {
+    off: 'Tap the mic to answer by voice',
+    starting: 'Starting the microphone…',
+    listening: 'Listening — say your answer',
+    speaking: 'Speaking…',
+    blocked: 'Microphone is blocked. Allow it for this site in your browser settings, then tap the mic.',
+    service: 'Speech recognition is off on this device. On iPhone, turn on Siri or Dictation, and open the app in Safari rather than from the Home Screen.',
+    offline: 'Speech recognition can’t connect right now. Typing still works.',
+    nomic: 'No microphone was found.',
+    unsupported: navigator.standalone
+      ? 'Voice input isn’t available from the Home Screen icon. Open the app in Safari instead, or type.'
+      : 'This browser can’t listen for speech. Try Safari or Chrome, or type your answer.'
+  };
+
+  function voiceState() {
+    if (!SR) return 'unsupported';
+    if (voice.problem) return voice.problem;
+    if (!voice.want) return 'off';
+    if (voice.speaking) return 'speaking';
+    return voice.active ? 'listening' : 'starting';
+  }
+  function renderVoice() {
+    const state = voiceState();
+    el.voice.dataset.state = state;
+    let text = STATUS[state];
+    if (state === 'listening') {
+      if (game.over) text = 'Listening — say “play again”';
+      else if (anyDialogOpen()) text = 'Listening for commands';
+      else if (prefs.speak && synth && !voice.unlocked) text = 'Listening — tap anywhere once to hear problems aloud';
+    }
+    el.voiceStatus.textContent = text;
+    el.mic.disabled = !SR;
+    el.mic.setAttribute('aria-pressed', String(voice.want));
+    el.mic.setAttribute('aria-label', voice.want ? 'Turn voice off' : 'Turn voice on');
+    el.speakBtn.setAttribute('aria-pressed', String(prefs.speak));
+    el.speakBtn.hidden = !synth;
+    el.sListen.checked = prefs.listen && !!SR;
+    el.sListen.disabled = !SR;
+    el.sSpeak.checked = prefs.speak;
+    el.sSpeak.disabled = !synth;
+  }
+  function showHeard(text, interim) {
+    el.voiceHeard.textContent = text ? `Heard “${text}”${interim ? '…' : ''}` : '';
+    el.voiceHeard.classList.toggle('interim', !!interim);
+  }
+
+  function buildRecognizer() {
+    const r = new SR();
+    r.lang = 'en-US';
+    r.continuous = false;       // one phrase at a time; restarted in onend
+    r.interimResults = true;
+    r.maxAlternatives = 5;
+    r.onstart = () => { voice.active = true; voice.problem = null; renderVoice(); };
+    r.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        const alts = Array.from(res, a => a.transcript);
+        if (res.isFinal) heard(alts); else showHeard(alts[0].trim(), true);
+      }
+    };
+    r.onerror = e => {
+      voice.lastError = e.error;
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        voice.want = false;
+        // Before any tap, browsers may simply refuse an automatic start: wait for a tap instead.
+        voice.problem = voice.userStarted ? (e.error === 'not-allowed' ? 'blocked' : 'service') : null;
+      } else if (e.error === 'audio-capture') {
+        voice.want = false; voice.problem = 'nomic';
+      } else if (e.error === 'network') {
+        voice.problem = 'offline';
+      }
+      renderVoice();
+    };
+    r.onend = () => {
+      voice.active = false;
+      const delay = voice.lastError === 'network' ? 4000 : 250;
+      voice.lastError = null;
+      clearTimeout(voice.restartTimer);
+      if (voice.want && !voice.speaking) voice.restartTimer = setTimeout(listen, delay);
+      renderVoice();
+    };
+    return r;
+  }
+
+  function listen() {
+    if (!SR || !voice.want || voice.active || voice.speaking || voice.hold || document.hidden) return;
+    if (!voice.rec) voice.rec = buildRecognizer();
+    try { voice.rec.start(); } catch { /* already starting */ }
+    renderVoice();
+  }
+  function stopRecognizer() {
+    clearTimeout(voice.restartTimer);
+    if (voice.rec && voice.active) { try { voice.rec.abort(); } catch { /* ignore */ } }
+  }
+  function setListening(on, fromUser) {
+    prefs.listen = on; store(PREF_KEY, prefs);
+    voice.want = on && !!SR;
+    voice.problem = null;
+    if (fromUser) voice.userStarted = true;
+    if (voice.want) listen(); else { stopRecognizer(); showHeard(''); }
+    renderVoice();
+  }
+  function setSpeaking(on) {
+    prefs.speak = on; store(PREF_KEY, prefs);
+    if (!on) stopSpeaking();
+    renderVoice();
+  }
+
+  function stopSpeaking() {
+    if (synth) synth.cancel();
+    clearTimeout(voice.speakTimer);
+    voice.utter = null;
+    if (voice.speaking) { voice.speaking = false; listen(); }
+  }
+  // Speak, pausing the microphone meanwhile so the app doesn't hear itself.
+  function say(text, then) {
+    if (!synth || !prefs.speak || !voice.unlocked || document.hidden) {
+      if (then) then();
+      listen(); renderVoice();
+      return;
+    }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 1.05;
+    const done = () => {
+      if (voice.utter !== u) return;      // replaced by a newer utterance
+      voice.utter = null;
+      clearTimeout(voice.speakTimer);
+      voice.speaking = false;
+      if (then) then();
+      listen(); renderVoice();
+    };
+    voice.utter = u; voice.speaking = true;
+    u.onend = done; u.onerror = done;
+    clearTimeout(voice.speakTimer);
+    voice.speakTimer = setTimeout(done, 2500 + text.length * 120);  // in case the browser never reports the end
+    stopRecognizer();
+    synth.speak(u);
+    renderVoice();
+  }
+  const problemText = () => `${game.a} times ${game.b}`;
+  const settingsText = () =>
+    `Numbers from ${settings.min} to ${settings.max}. Plus ${settings.correct} for a correct answer, minus ${settings.wrong} for a miss. ${plural(settings.target, 'point')} to win.`;
+
+  /* ---------- Understanding spoken numbers ---------- */
+  const ONES = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const SCALE = { hundred: 100, thousand: 1000, million: 1e6 };
+  const SOUNDALIKE = { won: 1, to: 2, too: 2, for: 4, fore: 4, ate: 8 };
+
+  function norm(t) {
+    return String(t).toLowerCase()
+      .replace(/['’]/g, '')
+      .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')   // 4,042 -> 4042
+      .replace(/(\d)\.0+(?=\D|$)/g, '$1')         // 56.0 -> 56
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+  function evalGroup(g) {
+    const nums = g.filter(x => 'n' in x);
+    // "four zero four two" -> 4042
+    if (nums.length > 1 && !g.some(x => x.scale) && nums.every(x => x.len === 1)) return Number(nums.map(x => x.n).join(''));
+    let total = 0, cur = null, afterZero = false;
+    for (const x of g) {
+      if (x.scale) {
+        if (x.scale === 100) cur = (cur ?? 1) * 100;
+        else { total += (cur ?? 1) * x.scale; cur = null; }
+      } else if (cur === null) {
+        cur = x.n;
+      } else {
+        const p = 10 ** x.len;
+        // "forty" + "two" adds (42); "forty" + "forty-two" joins (4042)
+        // ...and a spoken zero always joins: "ninety-eight oh one" is 9801
+        cur = (cur > 0 && cur % p === 0 && !afterZero) ? cur + x.n : cur * p + x.n;
+      }
+      afterZero = x.n === 0 && cur !== 0;
+    }
+    const v = total + (cur ?? 0);
+    return v <= 1e12 ? v : null;
+  }
+  // Every number found in a phrase, in order. "set range 2 to 12" -> [2, 12]
+  function numberList(text) {
+    const words = text.split(' ').filter(Boolean);
+    if (words.length === 1 && words[0] in SOUNDALIKE) return [SOUNDALIKE[words[0]]];
+    const items = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i], next = words[i + 1];
+      if (/^\d+$/.test(w)) items.push({ n: Number(w), len: w.length });
+      else if (w in TENS) {
+        if (next in ONES && ONES[next] >= 1 && ONES[next] <= 9) { items.push({ n: TENS[w] + ONES[next], len: 2 }); i++; }
+        else items.push({ n: TENS[w], len: 2 });
+      }
+      else if (w in ONES) items.push({ n: ONES[w], len: ONES[w] < 10 ? 1 : 2 });
+      else if (w in SCALE) items.push({ scale: SCALE[w] });
+      else if (w === 'and' && items.length && items[items.length - 1] && (next in ONES || next in TENS || /^\d+$/.test(next || ''))) continue;
+      else if ((w === 'a' || w === 'an') && next in SCALE) continue;
+      else items.push(null);   // any other word ends the current number
+    }
+    const out = [];
+    let group = [];
+    const flush = () => { if (group.length) { const v = evalGroup(group); if (v !== null) out.push(v); group = []; } };
+    for (const it of items) { if (it) group.push(it); else flush(); }
+    flush();
+    return out;
+  }
+  const spokenNumber = text => { const list = numberList(text); return list.length ? list[list.length - 1] : null; };
+
+  /* ---------- Handling what was heard ---------- */
+  function heard(rawAlts) {
+    const alts = [...new Set(rawAlts.map(norm).filter(Boolean))];
+    if (!alts.length) return;
+    showHeard(rawAlts[0].trim(), false);
+
+    // The app hearing its own voice read the problem
+    if (/\btimes\b/.test(alts[0]) && alts[0].includes(String(game.a)) && alts[0].includes(String(game.b))) return;
+
+    if (runCommand(alts[0])) return;
+
+    const answering = !game.over && !game.locked && !anyDialogOpen();
+    if (answering) {
+      const guesses = alts.map(spokenNumber).filter(n => n !== null);
+      if (guesses.length) {
+        // Speech recognisers offer several guesses at what was said; accept if any of them is right.
+        const right = game.a * game.b;
+        check(guesses.includes(right) ? right : guesses[0]);
+        return;
+      }
+    }
+    for (const t of alts.slice(1)) if (runCommand(t)) return;
+    if (answering) setFeedback('Didn’t catch a number — try again', 'hint');
+  }
+
+  function runCommand(t) {
+    const has = re => re.test(t);
+    const open = anyDialogOpen();
+
+    if (open && has(/\b(close|cancel|never ?mind|go back|back|done|exit)\b/)) { closeDialogs(); say(game.over ? 'Closed.' : problemText()); return true; }
+    if (el.settings.open && has(/\bsave\b/)) { el.settingsForm.requestSubmit(); return true; }
+
+    if (has(/\bstop listening\b|\b(mic|microphone) off\b/)) { say('Microphone off.', () => setListening(false, true)); return true; }
+    if (has(/\b(sound off|voice off|be quiet|quiet|stop talking|silence)\b/)) { setSpeaking(false); setFeedback('Sound off', 'hint'); return true; }
+    if (has(/\b(sound on|voice on|read aloud|unmute)\b/)) { setSpeaking(true); say(game.over ? 'Sound on.' : 'Sound on. ' + problemText()); return true; }
+
+    if (has(/\b(help|what can i say|commands)\b/)) {
+      closeDialogs(); el.help.showModal(); renderVoice();
+      say('You can say a number to answer, or repeat, score, undo, new game, or set range two to twelve. Say close when you are done.');
+      return true;
+    }
+    if (has(/\b(new game|start over|restart|play again|start again)\b/) || (game.over && has(/\b(again|yes|go|okay|ok)\b/))) {
+      closeDialogs(); newGame(); return true;
+    }
+    if (has(/\b(undo|scratch that|take that back|i didnt say that|i did not say that|not what i said)\b/)) { undoMiss(); return true; }
+    if (has(/\b(score|how many points)\b/)) { say(`${plural(game.score, 'point')}. You need ${settings.target}.`); return true; }
+    if (!game.over && has(/\b(repeat|again|say (it|that) again|what was (it|that)|what is the (question|problem)|pardon)\b/)) { say(problemText()); return true; }
+
+    if (has(/\breset (the )?settings\b|\bdefaults?\b/)) { applyVoiceSettings({ ...DEFAULTS }, 'Settings reset.'); return true; }
+    if (settingCommand(t, el.settings.open)) return true;
+    if (has(/\bsettings\b/)) {
+      if (has(/\b(read|what|tell|hear)\b/)) { say(settingsText()); return true; }
+      openSettings();
+      say('Settings. ' + settingsText() + ' Say, for example, set largest number to twenty. Or say close.');
+      return true;
+    }
+    return false;
+  }
+
+  function settingCommand(t, settingsOpen) {
+    const nums = numberList(t);
+    if (!nums.length) return false;
+    const isRange = /\b(range|between)\b/.test(t) || (/\bnumbers?\b/.test(t) && /\bfrom\b/.test(t));
+    if (!(/\b(set|change|make|put)\b/.test(t) || settingsOpen || isRange)) return false;
+
+    if (isRange) {
+      if (nums.length < 2) { say('Say it like this: set range two to twelve.'); return true; }
+      const lo = Math.min(nums[0], nums[nums.length - 1]), hi = Math.max(nums[0], nums[nums.length - 1]);
+      return applyVoiceSettings({ min: lo, max: hi }, `Numbers ${lo} to ${hi}.`);
+    }
+    const n = nums[nums.length - 1];
+    let key = null;
+    if (/\b(wrong|incorrect|miss|misses|missed|penalty|lose|lost)\b/.test(t)) key = 'wrong';
+    else if (/\b(correct|right)\b/.test(t)) key = 'correct';
+    else if (/\b(win|goal|target|finish)\b/.test(t)) key = 'target';
+    else if (/\b(smallest|small|minimum|min|lowest|low|least)\b/.test(t)) key = 'min';
+    else if (/\b(largest|large|biggest|big|maximum|max|highest|high|most)\b/.test(t)) key = 'max';
+    if (!key) return false;
+    return applyVoiceSettings({ [key]: n }, `${NAMES[key]} set to ${n}.`);
+  }
+
+  function validate(s) {
+    for (const k of Object.keys(DEFAULTS)) {
+      const [lo, hi] = LIMITS[k];
+      if (!Number.isInteger(s[k]) || s[k] < lo || s[k] > hi) return { error: `${NAMES[k]} must be a whole number from ${lo} to ${hi}.`, key: k };
+    }
+    if (s.min > s.max) return { error: `The smallest number can’t be bigger than the largest. They are ${s.min} and ${s.max}.`, key: 'min' };
+    return {};
+  }
+  function applyVoiceSettings(patch, spoken) {
+    const next = { ...settings, ...patch };
+    const { error } = validate(next);
+    if (error) { say(error); setFeedback(error, 'bad'); return true; }
+    settings = next; store(STORE_KEY, settings);
+    closeDialogs();
+    newGame(spoken);
+    return true;
+  }
+
+  /* ---------- Game ---------- */
+  const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+  function nextProblem(prefix) {
+    let a, b, tries = 0;
+    do { a = rand(settings.min, settings.max); b = rand(settings.min, settings.max); }
+    while (a === game.a && b === game.b && ++tries < 10);
+    Object.assign(game, { a, b, locked: false, lastMiss: null });
+    game.seq++;
+    el.a.textContent = a; el.b.textContent = b;
+    el.problem.classList.remove('enter'); void el.problem.offsetWidth; el.problem.classList.add('enter');
+    el.answer.value = '';
+    el.answer.classList.remove('good', 'bad');
+    el.answer.readOnly = false;
+    focusAnswer();
+    voice.hold = false;
+    say((prefix ? prefix + ' ' : '') + problemText());
+  }
+
+  function newGame(prefix) {
+    clearTimeout(game.timer);
+    Object.assign(game, { score: 0, a: 0, b: 0, solved: 0, misses: 0, started: Date.now(), locked: false, over: false, lastMiss: null });
+    el.win.hidden = true;
+    el.play.hidden = false;
+    renderScore(); renderRules();
+    setFeedback('Say or type your answer', 'hint');
+    nextProblem(typeof prefix === 'string' ? prefix : '');
+  }
+
+  function check(guess) {
+    if (game.locked || game.over) return;
+    if (guess === game.a * game.b) {
+      game.locked = true;
+      game.solved++;
+      game.score += settings.correct;
+      el.answer.value = guess;
+      el.answer.classList.remove('bad'); el.answer.classList.add('good');
+      el.answer.readOnly = true;
+      showDelta(settings.correct);
+      renderScore();
+      setFeedback(`Correct! ${game.a} × ${game.b} = ${fmt(guess)}`, 'good');
+      const won = game.score >= settings.target;
+      const seq = game.seq, t0 = Date.now();
+      const advance = () => { if (seq === game.seq && game.locked) (won ? endGame : nextProblem)(); };
+      voice.hold = true;   // keep the mic paused until the next problem has been read
+      clearTimeout(game.timer);
+      say('Correct.', () => { game.timer = setTimeout(advance, Math.max(0, 800 - (Date.now() - t0))); });
+    } else {
+      game.misses++;
+      game.score -= settings.wrong;
+      game.lastMiss = { seq: game.seq, penalty: settings.wrong };
+      el.answer.classList.remove('bad'); void el.answer.offsetWidth; el.answer.classList.add('bad');
+      if (settings.wrong) showDelta(-settings.wrong);
+      renderScore();
+      setFeedback(`Not ${fmt(guess)} — try again`, 'bad');
+      el.answer.value = '';
+      focusAnswer();
+      say(`Not ${guess}. Try again.`);
+    }
+  }
+
+  function undoMiss() {
+    const m = game.lastMiss;
+    if (!m || m.seq !== game.seq || game.over) { say('Nothing to undo.'); return; }
+    game.lastMiss = null;
+    game.misses--;
+    game.score += m.penalty;
+    el.answer.classList.remove('bad');
+    renderScore();
+    setFeedback('Removed that miss', 'hint');
+    say('Okay, removed that miss. ' + problemText());
+  }
+
+  function endGame() {
+    game.over = true;
+    const secs = Math.max(1, Math.round((Date.now() - game.started) / 1000));
+    const mins = Math.floor(secs / 60), rem = secs % 60;
+    el.statSolved.textContent = game.solved;
+    el.statMisses.textContent = game.misses;
+    el.statTime.textContent = mins + ':' + String(rem).padStart(2, '0');
+    el.winSub.textContent = game.misses === 0
+      ? `${plural(game.score, 'point')} without a single miss.`
+      : `${plural(game.score, 'point')} reached. Goal was ${settings.target}.`;
+    el.play.hidden = true;
+    el.win.hidden = false;
+    el.answer.blur();
+    if (!isTouch) el.playAgain.focus();
+    voice.hold = false;
+    const time = (mins ? plural(mins, 'minute') + ' ' : '') + plural(rem, 'second');
+    say(`You win, with ${plural(game.score, 'point')}. ${game.solved} solved, ${plural(game.misses, 'miss').replace('misss', 'misses')}, in ${time}. Say play again for a new game.`);
+  }
+
+  /* ---------- Typing and buttons ---------- */
+  el.form.addEventListener('submit', e => {
+    e.preventDefault();
+    const raw = el.answer.value.trim();
+    if (/^\d+$/.test(raw)) check(Number(raw)); else focusAnswer();
+  });
+  el.answer.addEventListener('input', () => {
+    const digits = el.answer.value.replace(/\D/g, '');
+    if (digits !== el.answer.value) el.answer.value = digits;
+    el.answer.classList.remove('bad');
+  });
+  el.playAgain.addEventListener('click', () => newGame());
+
+  el.mic.addEventListener('click', () => {
+    unlockAudio();
+    if (voice.want) { setListening(false, true); return; }
+    setListening(true, true);
+    if (!game.over) say(problemText());
+  });
+  el.speakBtn.addEventListener('click', () => {
+    unlockAudio();
+    setSpeaking(!prefs.speak);
+    if (prefs.speak && !game.over) say(problemText());
+  });
+  el.sListen.addEventListener('change', () => setListening(el.sListen.checked, true));
+  el.sSpeak.addEventListener('change', () => setSpeaking(el.sSpeak.checked));
+
+  // Browsers only allow sound, and often the microphone, after a first tap or key press.
+  function unlockAudio() {
+    if (voice.unlocked) return false;
+    voice.unlocked = true;
+    return true;
+  }
+  function firstGesture(e) {
+    const onControl = e.target.closest && e.target.closest('#micBtn, #speakBtn, #openSettings, #openHelp, dialog');
+    const fresh = unlockAudio();
+    if (onControl) { renderVoice(); return; }
+    voice.userStarted = true;
+    if (prefs.listen && SR && !voice.want && !voice.problem) { voice.want = true; }
+    if (fresh && e.type === 'pointerdown' && !game.over && !game.locked) say(problemText());
+    else { listen(); renderVoice(); }
+  }
+  const onceGesture = e => {
+    firstGesture(e);
+    if (voice.unlocked && (voice.want || !prefs.listen || !SR)) {
+      document.removeEventListener('pointerdown', onceGesture, true);
+      document.removeEventListener('keydown', onceGesture, true);
+    }
+  };
+  document.addEventListener('pointerdown', onceGesture, true);
+  document.addEventListener('keydown', onceGesture, true);
+
+  document.addEventListener('keydown', e => {
+    if (anyDialogOpen() || e.metaKey || e.ctrlKey || e.altKey || game.over) return;
+    if (document.activeElement !== el.answer && (/^\d$/.test(e.key) || e.key === 'Backspace')) el.answer.focus({ preventScroll: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopRecognizer(); stopSpeaking(); }
+    else { listen(); focusAnswer(); renderVoice(); }
+  });
+
+  /* ---------- Dialogs ---------- */
+  function fillFields(s) { for (const k in fields) fields[k].value = s[k]; el.error.textContent = ''; }
+  function openSettings() { closeDialogs(); fillFields(settings); el.settings.showModal(); renderVoice(); }
+  function closeDialogs() { if (el.settings.open) el.settings.close(); if (el.help.open) el.help.close(); }
+  $('openSettings').addEventListener('click', openSettings);
+  $('openHelp').addEventListener('click', () => { closeDialogs(); el.help.showModal(); renderVoice(); });
+  for (const d of [el.settings, el.help]) {
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+    d.addEventListener('close', () => { focusAnswer(); renderVoice(); });
+  }
+  $('resetDefaults').addEventListener('click', () => fillFields(DEFAULTS));
+  el.settingsForm.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-step]');
+    if (!btn) return;
+    const input = $(btn.dataset.for);
+    const key = Object.keys(fields).find(k => fields[k] === input);
+    const [lo, hi] = LIMITS[key];
+    const cur = input.value !== '' && Number.isFinite(Number(input.value)) ? Math.round(Number(input.value)) : lo;
+    input.value = Math.max(lo, Math.min(hi, cur + Number(btn.dataset.step)));
+    el.error.textContent = '';
+  });
+  el.settingsForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const s = {};
+    for (const k in fields) s[k] = fields[k].value.trim() === '' ? NaN : Number(fields[k].value);
+    const { error, key } = validate(s);
+    if (error) { el.error.textContent = error; fields[key].focus(); return; }
+    settings = s; store(STORE_KEY, settings);
+    el.settings.close();
+    newGame();
+  });
+
+  /* ---------- Offline support ---------- */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.ready.then(() => {
+        el.offline.textContent = 'App is saved for offline use (voice input may need a connection)';
+        el.offline.classList.add('ready');
+      }).catch(() => {});
+    });
+  }
+
+  /* ---------- Start ---------- */
+  window.multiplyVoice = { numberList, spokenNumber, norm };   // handy for testing in the console
+  newGame();
+  if (prefs.listen && SR) { voice.want = true; listen(); }     // works straight away where the browser allows it
+  renderVoice();
+})();
+</script>
+</body>
+</html>
