@@ -252,6 +252,10 @@
           </div>
         </div>
         <div class="row">
+          <label for="sLead">Lead-in words<small>“What is 6 times 7?” so the first number is never clipped</small></label>
+          <span class="switch"><input id="sLead" type="checkbox"><span></span></span>
+        </div>
+        <div class="row">
           <label for="sFull">Say the whole fact<small>“6 times 7 is 42” instead of “42”</small></label>
           <span class="switch"><input id="sFull" type="checkbox"><span></span></span>
         </div>
@@ -275,7 +279,7 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { min: 1, max: 100, rate: 'normal', full: false, awake: true };
+  const DEFAULTS = { min: 1, max: 100, rate: 'normal', full: false, lead: true, awake: true };
   const LIMITS = { min: [0, 9999], max: [0, 9999] };
   const RATES = { slow: 0.8, normal: 1, fast: 1.25 };
   const STORE_KEY = 'multiplyVoice.tap.v1';
@@ -287,7 +291,7 @@
     app: $('app'), count: $('count'), problem: $('problem'), a: $('numA'), b: $('numB'),
     answer: $('answer'), nextText: $('nextText'), notice: $('notice'),
     settings: $('settings'), form: $('settingsForm'), error: $('settingsError'), offline: $('offlineNote'),
-    sMin: $('sMin'), sMax: $('sMax'), sFull: $('sFull'), sAwake: $('sAwake')
+    sMin: $('sMin'), sMax: $('sMax'), sFull: $('sFull'), sLead: $('sLead'), sAwake: $('sAwake')
   };
 
   /* ---------- Settings ---------- */
@@ -300,6 +304,7 @@
       }
       if (raw.rate in RATES) out.rate = raw.rate;
       if (typeof raw.full === 'boolean') out.full = raw.full;
+      if (typeof raw.lead === 'boolean') out.lead = raw.lead;
       if (typeof raw.awake === 'boolean') out.awake = raw.awake;
     }
     if (out.min > out.max) { out.min = DEFAULTS.min; out.max = DEFAULTS.max; }
@@ -320,17 +325,39 @@
     current = u;                      // keep a reference so the browser doesn't drop it mid-sentence
     clearTimeout(sayTimer);
     if (synth.speaking || synth.pending) {
-      synth.cancel();                 // cut off whatever is being said; a short pause keeps Safari from swallowing the new line
-      sayTimer = setTimeout(() => synth.speak(u), 80);
+      synth.cancel();                 // cut off whatever is being said, then give the voice a moment to reset
+      sayTimer = setTimeout(() => synth.speak(u), 250);
     } else {
       synth.speak(u);
     }
   }
   if (!synth) { el.notice.hidden = false; el.notice.textContent = 'This browser can’t speak aloud. The problems still show on screen.'; }
 
+  /* ---------- Keep the audio output awake ----------
+     Phones and Bluetooth speakers put their audio output to sleep between sounds, and the first
+     fraction of a second of the next sound is lost while it wakes. A constant, inaudible tone
+     keeps the output open so the voice starts cleanly.                                          */
+  let audioCtx = null;
+  function keepAudioWarm() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) {
+        audioCtx = new AC();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.frequency.value = 30;      // below what a phone speaker can reproduce
+        gain.gain.value = 0.001;       // and far too quiet to hear
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start();
+      }
+      if (audioCtx.state !== 'running') audioCtx.resume();
+    } catch { /* audio not available */ }
+  }
+
   /* ---------- Keep the screen on ---------- */
   let wakeLock = null;
   async function keepAwake() {
+    keepAudioWarm();
     if (!settings.awake || wakeLock || !('wakeLock' in navigator) || document.hidden) return;
     try {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -338,7 +365,7 @@
     } catch { /* not allowed right now (e.g. low battery) */ }
   }
   function releaseAwake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); else if (synth) synth.cancel(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); else { if (synth) synth.cancel(); if (audioCtx) audioCtx.suspend().catch(() => {}); } });
 
   /* ---------- The drill ----------
      phase: 'ready'    problem is on screen but hasn't been read yet (only right after opening)
@@ -347,8 +374,10 @@
   const state = { a: 0, b: 0, count: 1, phase: 'ready' };
   const fmt = n => n.toLocaleString('en-US');
   const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
-  const problemText = () => `${state.a} times ${state.b}`;
-  const factText = () => `${state.a} times ${state.b} is ${state.a * state.b}`;
+  // With lead-in words on, every line starts with a throwaway word, so a clipped start costs nothing.
+  const problemText = () => (settings.lead ? 'What is ' : '') + `${state.a} times ${state.b}` + (settings.lead ? '?' : '');
+  const factText = () => (settings.lead ? 'So, ' : '') + `${state.a} times ${state.b} is ${state.a * state.b}`;
+  const answerText = () => settings.full ? factText() : (settings.lead ? 'It\u2019s ' : '') + (state.a * state.b);
 
   function pick() {
     let a, b, tries = 0;
@@ -374,7 +403,7 @@
       render(); say(problemText());
     } else if (state.phase === 'asked') {
       state.phase = 'answered';
-      render('answer'); say(settings.full ? factText() : String(state.a * state.b));
+      render('answer'); say(answerText());
     } else {
       pick(); state.count++; state.phase = 'asked';
       render('problem'); say(problemText());
@@ -451,7 +480,7 @@
   /* ---------- Settings dialog ---------- */
   function fill(s) {
     el.sMin.value = s.min; el.sMax.value = s.max;
-    el.sFull.checked = s.full; el.sAwake.checked = s.awake;
+    el.sFull.checked = s.full; el.sLead.checked = s.lead; el.sAwake.checked = s.awake;
     for (const r of el.form.elements.rate) r.checked = r.value === s.rate;
     el.error.textContent = '';
   }
@@ -470,7 +499,7 @@
   });
   el.form.addEventListener('submit', e => {
     e.preventDefault();
-    const next = { ...settings, rate: el.form.elements.rate.value || 'normal', full: el.sFull.checked, awake: el.sAwake.checked };
+    const next = { ...settings, rate: el.form.elements.rate.value || 'normal', full: el.sFull.checked, lead: el.sLead.checked, awake: el.sAwake.checked };
     for (const [k, input, name] of [['min', el.sMin, 'Smallest number'], ['max', el.sMax, 'Largest number']]) {
       const n = input.value.trim() === '' ? NaN : Number(input.value);
       const [lo, hi] = LIMITS[k];

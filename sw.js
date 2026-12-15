@@ -1,5 +1,5 @@
 /* Multiply Voice — offline support. Bump CACHE when you change any file. */
-const CACHE = 'multiply-voice-v2';
+const CACHE = 'multiply-voice-v3';
 const ASSETS = [
   './',
   './index.html',
